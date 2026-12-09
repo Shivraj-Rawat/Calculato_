@@ -1,342 +1,416 @@
+"""
+Modern Tkinter Calculator
+Features:
+- Safe expression evaluation (no eval)
+- Addition, subtraction, multiplication, division, percentages and square roots
+- Parentheses and decimal numbers
+- Live result preview
+- Keyboard support: Enter/= calculate, Backspace delete, Esc clear all,
+  Delete clear current expression, Ctrl+L clear all
+- Resizable dark interface
+"""
+
+import ast
 import math
 import tkinter as tk
-# Create the main window
-window = tk.Tk()
-window.title("Simple Calculator")
-window.geometry("325x360")
-
-frame = tk.Frame(window, width=325, height=200-70)
-frame.pack_propagate(False)  # Prevent the frame from resizing to fit the child widgets
-frame.pack()
-
-# Create StringVar variables to store values
-result1 = tk.StringVar()
-result2 = tk.StringVar()
-
-# Create the first entry widget (25 pixels high)
-entry1 = tk.Entry(
-    frame,
-    bg='lightgrey',
-    textvariable=result1,
-    font=('Arial', 18)
-)
-entry1.place(x=0, y=0, width=325, height=50)  # Place the first entry widget
-
-# Create the second entry widget (75 pixels high)
-entry2 = tk.Entry(
-    frame,
-    textvariable=result2,
-    font=('Arial', 18)
-)
-entry2.place(x=0, y=50, width=325, height=80)  # Place the second entry widget below the first one
-
-frame12 = tk.Frame(window,bg='red', width=325, height=300-70)
-frame12.pack_propagate(False)  # Prevent the frame from resizing to fit the child widgets
-frame12.pack()
-def evaluate():
-    global finresult , boolresult
-    re=result2.get()
-    if re[-1] in '+-*/':
-        re=re[0:-1]
-    if '√' in re or '(' in re:
-        if re.count('(')==re.count(')'):
-            re=re.replace('%','/100')
-            re=re.replace('√','math.sqrt')
-            finresult=eval(re)#############################################
-            entry1.delete(0,tk.END)
-            entry1.insert(tk.END,str(finresult))
-    else :
-        re=re.replace('%','/100')
-        re=re.replace('√','math.sqrt')
-        finresult=eval(re)#############################################
-        entry1.delete(0,tk.END)
-        entry1.insert(tk.END,str(finresult))
-def button_function_1():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*1')
-    else :
-        entry2.insert(tk.END,str(1))
-    evaluate()
-button_1=tk.Button(frame12,text=str(1),command=button_function_1,font=('Arial',18),width=4)
-button_1.place(x=0,y=300-46-46-70)
-
-def button_function_2():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*2')
-    else :
-        entry2.insert(tk.END,str(2))
-    evaluate()
-button_2=tk.Button(frame12,text=str(2),command=button_function_2,font=('Arial',18),width=4)
-button_2.place(x=65,y=300-46-46-70)
-
-def button_function_3():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*3')
-    else :
-        entry2.insert(tk.END,str(3))
-    evaluate()
-button_3=tk.Button(frame12,text=str(3),command=button_function_3,font=('Arial',18),width=4)
-button_3.place(x=65+65,y=300-46-46-70)
+from tkinter import messagebox
 
 
-def button_function_4():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*4')
-    else :
-        entry2.insert(tk.END,str(4))
-    evaluate()
-button_4=tk.Button(frame12,text=str(4),command=button_function_4,font=('Arial',18),width=4)
-button_4.place(x=0,y=300-46-46-46-70)
+# --------------------------- Calculator logic --------------------------- #
 
-def button_function_5():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*5')
-    else :
-        entry2.insert(tk.END,str(5))
-    evaluate()
-button_5=tk.Button(frame12,text=str(5),command=button_function_5,font=('Arial',18),width=4)
-button_5.place(x=65,y=300-46-46-46-70)
+class SafeCalculator:
+    """Evaluate only explicitly supported mathematical expressions."""
 
-def button_function_6():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*6')
-    else :
-        entry2.insert(tk.END,str(6))
-    evaluate()
-button_6=tk.Button(frame12,text=str(6),command=button_function_6,font=('Arial',18),width=4)
-button_6.place(x=65*2,y=300-46-46-46-70)
+    BINARY_OPERATORS = {
+        ast.Add: lambda a, b: a + b,
+        ast.Sub: lambda a, b: a - b,
+        ast.Mult: lambda a, b: a * b,
+        ast.Div: lambda a, b: a / b,
+        ast.Pow: lambda a, b: a ** b,
+    }
 
-def button_function_7():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*7')
-    else :
-        entry2.insert(tk.END,str(7))
-    evaluate()
-button_7=tk.Button(frame12,text=str(7),command=button_function_7,font=('Arial',18),width=4)
-button_7.place(x=0,y=300-46-46-46-46-70)
+    UNARY_OPERATORS = {
+        ast.UAdd: lambda value: value,
+        ast.USub: lambda value: -value,
+    }
 
-def button_function_8():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*8')
-    else :
-        entry2.insert(tk.END,str(8))
-    evaluate()
-button_8=tk.Button(frame12,text=str(8),command=button_function_8,font=('Arial',18),width=4)
-button_8.place(x=65,y=300-46-46-46-46-70)
+    @classmethod
+    def calculate(cls, expression: str) -> float:
+        expression = expression.strip()
+        if not expression:
+            raise ValueError("Enter a calculation first.")
 
-def button_function_9():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*9')
-    else :
-        entry2.insert(tk.END,str(9))
-    evaluate()
-button_9=tk.Button(frame12,text=str(9),command=button_function_9,font=('Arial',18),width=4)
-button_9.place(x=65+65,y=300-46-46-46-46-70)
-def button_function_0():
-    re=result2.get()
-    if re!='' and re[-1]==')' :
-        entry2.insert(tk.END,'*0')
-    elif re=='':
-        entry2.insert(tk.END,'0.')
-    else :
-        entry2.insert(tk.END,str(0))
-    evaluate()
-button_0=tk.Button(frame12,text=str(0),command=button_function_0,font=('Arial',18),width=4)
-button_0.place(x=65,y=300-46-70)
+        # The calculator's % key means percentage: 25% becomes 25/100.
+        expression = expression.replace("%", "/100")
 
-def button_function_point():
-    re=result2.get()
-    nompoin=0
-    if re=='' or re[-1]=='.':
-        pass
-    elif re[-1] in '+-*/<>(':
-        entry2.insert(tk.END,'0.')
-        nompoin+=1
-    elif re[-1].isdigit() :
-        i=1
-        while i<=len(re) and (re[-i].isdigit() or re[-i]=='.') :
-            if re[-i].isdigit():
-                pass
-            elif re[-i]=='.':
-                nompoin+=1
-            i+=1
-    if re!='' and  re[-1]!='.' and nompoin==0:
-        entry2.insert(tk.END,'.')
-button_point=tk.Button(frame12,text='.',command=button_function_point,font=('Arial',18),width=4)
-button_point.place(x=65+65,y=300-46-70)
+        # Allow a user to finish an expression without typing every closing bracket.
+        if expression.count(")") > expression.count("("):
+            raise ValueError("There are too many closing brackets.")
+        expression += ")" * (expression.count("(") - expression.count(")"))
 
+        try:
+            tree = ast.parse(expression, mode="eval")
+        except (SyntaxError, ValueError):
+            raise ValueError("Please check the expression.")
 
-def button_function_equals():
-    if result2.get()=='':
-        pass
-    else:
-        evaluate()
-        entry1.delete(0, tk.END)
-        entry2.delete(0, tk.END)
-        entry2.insert(tk.END,str(finresult))
-button_equals=tk.Button(frame12,text='=',bg='lightblue',command=button_function_equals,font=('Arial',18),width=4)
-button_equals.place(x=0,y=300-46-70)
+        result = cls._evaluate_node(tree.body)
 
-def button_function_add():
-    re=str(result2.get())
-    if re=='' :
-        pass
-    elif re[-1] in '+-*/':
-        t=re[0:-1]
-        entry2.delete(0,tk.END)
-        entry2.insert(tk.END,str(t))
-        entry2.insert(tk.END,'+')
-    elif re!='':
-        entry2.insert(tk.END,'+')
-button_add=tk.Button(frame12,text='+',command=button_function_add,font=('Arial',18),width=4)
-button_add.place(x=65+65+65,y=300-46-70)
+        if not math.isfinite(result):
+            raise ValueError("The result is too large or undefined.")
 
-def button_function_sub():
-    re=str(result2.get())
-    if re=='' :
-        pass
-    elif re[-1] in '+-*/':
-        t=re[0:-1]
-        entry2.delete(0,tk.END)
-        entry2.insert(tk.END,str(t))
-        entry2.insert(tk.END,'-')
-    elif re!='':
-        entry2.insert(tk.END,'-')
-button_sub=tk.Button(frame12,text='-',command=button_function_sub,font=('Arial',18),width=4)
-button_sub.place(x=65+65+65,y=300-46-46-70)
+        return result
 
-def button_function_mul():
-    re=str(result2.get())
-    if re=='' or re[-1] in '(' :
-        pass
-    elif re[-1] in '+-*/<>':
-        t=re[0:-1]
-        entry2.delete(0,tk.END)
-        entry2.insert(tk.END,str(t))
-        entry2.insert(tk.END,'*')
-    elif re!='':
-        entry2.insert(tk.END,'*')
-button_mul=tk.Button(frame12,text='*',command=button_function_mul,font=('Arial',18),width=4)
-button_mul.place(x=65*3,y=300-46-46-46-70)
+    @classmethod
+    def _evaluate_node(cls, node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return float(node.value)
 
-def button_function_div():
-    re=str(result2.get())
-    if re=='' or re[-1] in '(':
-        pass
-    elif re[-1] in '+-*/<>':
-        t=re[0:-1]
-        entry2.delete(0,tk.END)
-        entry2.insert(tk.END,str(t))
-        entry2.insert(tk.END,'/')
-    elif re!='':
-        entry2.insert(tk.END,'/')
-button_div=tk.Button(frame12,text='/',command=button_function_div,font=('Arial',18),width=4)
-button_div.place(x=65+65+65,y=300-46-46-46-46-70)
+        if isinstance(node, ast.BinOp):
+            operator_type = type(node.op)
+            if operator_type not in cls.BINARY_OPERATORS:
+                raise ValueError("This operator is not supported.")
 
-def button_function_mod():
-    re=str(result2.get())
-    if re=='' or re[-1] in '(':
-        pass
-    elif re[-1] in '+-*/%<>':
-        t=re[0:-1]
-        entry2.delete(0,tk.END)
-        entry2.insert(tk.END,str(t))
-        entry2.insert(tk.END,'%')
-    elif re!='':
-        entry2.insert(tk.END,'%')
-button_mod=tk.Button(frame12,text='%',command=button_function_mod,font=('Arial',18),width=4)
-button_mod.place(x=0,y=300-46-46-46-46-46-70)
+            left = cls._evaluate_node(node.left)
+            right = cls._evaluate_node(node.right)
 
-def button_function_CE():
-    entry2.delete(0, tk.END)
-button_CE=tk.Button(frame12,text='CE',command=button_function_CE,font=('Arial',18),width=4)
-button_CE.place(x=65,y=300-46-46-46-46-46-70)
+            if isinstance(node.op, ast.Div) and right == 0:
+                raise ZeroDivisionError("Cannot divide by zero.")
 
-def button_function_C():
-    entry1.delete(0, tk.END)
-    entry2.delete(0, tk.END)
-button_C=tk.Button(frame12,text='C',command=button_function_C,font=('Arial',18),width=4)
-button_C.place(x=65*2,y=300-46-46-46-46-46-70)
+            if isinstance(node.op, ast.Pow):
+                if abs(right) > 100 or abs(left) > 1e100:
+                    raise ValueError("That power is too large.")
 
-def button_function_cut():
-    currenttext=entry2.get()
-    entry2.delete(0, tk.END)
-    entry2.insert(tk.END,str(currenttext[0:-1]))
-    if entry2.get()!='':
-        evaluate()
-    elif entry2.get()=='':
-        entry1.delete(0,tk.END)
-button_cut=tk.Button(frame12,text='⌫',command=button_function_cut,font=('Arial',18),width=4)
-button_cut.place(x=65*3,y=300-46-46-46-46-46-70)
+            try:
+                result = cls.BINARY_OPERATORS[operator_type](left, right)
+            except (OverflowError, ZeroDivisionError):
+                raise ValueError("This calculation is undefined.")
+
+            if not math.isfinite(result):
+                raise ValueError("The result is too large or undefined.")
+            return result
+
+        if isinstance(node, ast.UnaryOp):
+            operator_type = type(node.op)
+            if operator_type not in cls.UNARY_OPERATORS:
+                raise ValueError("This operation is not supported.")
+            return cls.UNARY_OPERATORS[operator_type](
+                cls._evaluate_node(node.operand)
+            )
+
+        if isinstance(node, ast.Call):
+            if (
+                isinstance(node.func, ast.Name)
+                and node.func.id == "sqrt"
+                and len(node.args) == 1
+                and not node.keywords
+            ):
+                value = cls._evaluate_node(node.args[0])
+                if value < 0:
+                    raise ValueError("Square root of a negative number is not real.")
+                return math.sqrt(value)
+
+        raise ValueError("Invalid expression.")
 
 
-def button_function_lbracket():
-    re=result2.get()
-    if re=='' or re[-1] in '+-*/<>' :
-        entry2.insert(tk.END,'(')
-    elif re[-1] in '1234567890':
-        entry2.insert(tk.END,'*(')
-button_lbracket=tk.Button(frame12,text='(',command=button_function_lbracket,font=('Arial',18),width=4)
-button_lbracket.place(x=65*4,y=300-46-46-46-46-46-70)
+# ------------------------------ User interface ------------------------------ #
+
+class CalculatorApp:
+    BG = "#10131B"
+    PANEL = "#191E2A"
+    DISPLAY = "#202737"
+    TEXT = "#F4F6FC"
+    MUTED = "#929DB2"
+    BUTTON = "#252D3D"
+    BUTTON_HOVER = "#344057"
+    ACCENT = "#6C8CFF"
+    ACCENT_HOVER = "#829DFF"
+    OPERATOR = "#303B52"
+    DANGER = "#633D4B"
+
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Nova Calculator")
+        self.root.geometry("390x590")
+        self.root.minsize(330, 500)
+        self.root.configure(bg=self.BG)
+
+        self.expression = tk.StringVar()
+        self.preview = tk.StringVar(value="Ready")
+        self._preview_after_id = None
+
+        self._build_interface()
+        self._bind_shortcuts()
+
+        self.expression.trace_add("write", self._schedule_preview)
+        self.entry.focus_set()
+
+    def _build_interface(self):
+        outer = tk.Frame(self.root, bg=self.BG, padx=18, pady=18)
+        outer.pack(fill="both", expand=True)
+
+        header = tk.Frame(outer, bg=self.BG)
+        header.pack(fill="x", pady=(0, 18))
+
+        tk.Label(
+            header, text="NOVA", bg=self.BG, fg=self.TEXT,
+            font=("Segoe UI", 17, "bold")
+        ).pack(side="left")
+
+        tk.Label(
+            header, text="CALCULATOR", bg=self.BG, fg=self.MUTED,
+            font=("Segoe UI", 9, "bold")
+        ).pack(side="left", padx=(9, 0), pady=(5, 0))
+
+        display = tk.Frame(
+            outer, bg=self.DISPLAY, padx=16, pady=15,
+            highlightthickness=1, highlightbackground="#2B3549"
+        )
+        display.pack(fill="x", pady=(0, 17))
+
+        self.entry = tk.Entry(
+            display,
+            textvariable=self.expression,
+            bg=self.DISPLAY,
+            fg=self.TEXT,
+            insertbackground=self.ACCENT,
+            selectbackground=self.ACCENT,
+            selectforeground="#FFFFFF",
+            relief="flat",
+            bd=0,
+            justify="right",
+            font=("Segoe UI", 25),
+        )
+        self.entry.pack(fill="x", ipady=12)
+
+        tk.Label(
+            display,
+            textvariable=self.preview,
+            bg=self.DISPLAY,
+            fg=self.MUTED,
+            anchor="e",
+            font=("Segoe UI", 12),
+        ).pack(fill="x", pady=(7, 0))
+
+        keypad = tk.Frame(outer, bg=self.BG)
+        keypad.pack(fill="both", expand=True)
+
+        for column in range(4):
+            keypad.columnconfigure(column, weight=1, uniform="col")
+        for row in range(6):
+            keypad.rowconfigure(row, weight=1, uniform="row")
+
+        buttons = [
+            ("CE", 0, 0, self.clear_entry, self.DANGER),
+            ("C", 0, 1, self.clear_all, self.DANGER),
+            ("⌫", 0, 2, self.backspace, self.OPERATOR),
+            ("÷", 0, 3, lambda: self.insert_text("/"), self.OPERATOR),
+
+            ("(", 1, 0, lambda: self.insert_text("("), self.OPERATOR),
+            (")", 1, 1, lambda: self.insert_text(")"), self.OPERATOR),
+            ("%", 1, 2, lambda: self.insert_text("%"), self.OPERATOR),
+            ("√", 1, 3, lambda: self.insert_text("sqrt("), self.OPERATOR),
+
+            ("7", 2, 0, lambda: self.insert_text("7"), self.BUTTON),
+            ("8", 2, 1, lambda: self.insert_text("8"), self.BUTTON),
+            ("9", 2, 2, lambda: self.insert_text("9"), self.BUTTON),
+            ("×", 2, 3, lambda: self.insert_text("*"), self.OPERATOR),
+
+            ("4", 3, 0, lambda: self.insert_text("4"), self.BUTTON),
+            ("5", 3, 1, lambda: self.insert_text("5"), self.BUTTON),
+            ("6", 3, 2, lambda: self.insert_text("6"), self.BUTTON),
+            ("−", 3, 3, lambda: self.insert_text("-"), self.OPERATOR),
+
+            ("1", 4, 0, lambda: self.insert_text("1"), self.BUTTON),
+            ("2", 4, 1, lambda: self.insert_text("2"), self.BUTTON),
+            ("3", 4, 2, lambda: self.insert_text("3"), self.BUTTON),
+            ("+", 4, 3, lambda: self.insert_text("+"), self.OPERATOR),
+
+            ("±", 5, 0, self.toggle_sign, self.OPERATOR),
+            ("0", 5, 1, lambda: self.insert_text("0"), self.BUTTON),
+            (".", 5, 2, self.insert_decimal, self.BUTTON),
+            ("=", 5, 3, self.calculate, self.ACCENT),
+        ]
+
+        for label, row, column, command, color in buttons:
+            button = tk.Button(
+                keypad,
+                text=label,
+                command=command,
+                bg=color,
+                fg=self.TEXT,
+                activebackground=self.ACCENT_HOVER if label == "=" else self.BUTTON_HOVER,
+                activeforeground="#FFFFFF",
+                relief="flat",
+                bd=0,
+                cursor="hand2",
+                font=("Segoe UI", 16, "bold" if label in ("=", "÷", "×", "+", "−") else "normal"),
+                takefocus=True,
+            )
+            button.grid(
+                row=row, column=column, sticky="nsew",
+                padx=4, pady=4, ipadx=3, ipady=5
+            )
+            button.bind("<Enter>", lambda event, b=button, c=color: self._hover(b, c, True))
+            button.bind("<Leave>", lambda event, b=button, c=color: self._hover(b, c, False))
+
+        footer = tk.Label(
+            outer,
+            text="ENTER  Calculate     •     ESC  Clear     •     ⌫  Delete",
+            bg=self.BG,
+            fg=self.MUTED,
+            font=("Segoe UI", 9),
+        )
+        footer.pack(fill="x", pady=(12, 0))
+
+    def _hover(self, button, original, entering):
+        if original == self.ACCENT:
+            button.configure(bg=self.ACCENT_HOVER if entering else self.ACCENT)
+        else:
+            button.configure(bg=self.BUTTON_HOVER if entering else original)
+
+    # ------------------------------ Input ------------------------------ #
+
+    def insert_text(self, value):
+        current = self.expression.get()
+        try:
+            start = self.entry.index("sel.first")
+            end = self.entry.index("sel.last")
+            self.entry.delete(start, end)
+        except tk.TclError:
+            pass
+
+        cursor = self.entry.index(tk.INSERT)
+        current = self.expression.get()
+        previous = current[cursor - 1] if cursor > 0 and current else ""
+
+        # Add multiplication for common cases such as 2(3), 2sqrt(9), or (2)(3).
+        if value in ("(", "sqrt(") and previous.isdigit() or (
+            value in ("(", "sqrt(") and previous == ")"
+        ):
+            value = "*" + value
+        elif value.isdigit() and previous == ")":
+            value = "*" + value
+
+        self.entry.insert(tk.INSERT, value)
+        self.entry.focus_set()
+
+    def insert_decimal(self):
+        current = self.expression.get()
+        cursor = self.entry.index(tk.INSERT)
+        left = current[:cursor]
+        current_number = ""
+        for char in reversed(left):
+            if char.isdigit() or char == ".":
+                current_number = char + current_number
+            else:
+                break
+        if "." not in current_number:
+            if not current_number:
+                self.insert_text("0.")
+            else:
+                self.insert_text(".")
+
+    def backspace(self):
+        try:
+            self.entry.delete("sel.first", "sel.last")
+        except tk.TclError:
+            cursor = self.entry.index(tk.INSERT)
+            if cursor > 0:
+                self.entry.delete(cursor - 1)
+        self.entry.focus_set()
+
+    def clear_entry(self):
+        self.expression.set("")
+        self.preview.set("Ready")
+        self.entry.focus_set()
+
+    def clear_all(self):
+        self.clear_entry()
+
+    def toggle_sign(self):
+        value = self.expression.get().strip()
+        if not value:
+            self.insert_text("-")
+        elif value.startswith("-(") and value.endswith(")"):
+            self.expression.set(value[2:-1])
+            self.entry.icursor(tk.END)
+        else:
+            self.expression.set(f"-({value})")
+            self.entry.icursor(tk.END)
+        self.entry.focus_set()
+
+    # ----------------------------- Evaluation ----------------------------- #
+
+    @staticmethod
+    def format_result(value):
+        if value == 0:
+            return "0"
+        if value.is_integer() and abs(value) < 1e15:
+            return str(int(value))
+        return f"{value:.12g}"
+
+    def _schedule_preview(self, *_):
+        if self._preview_after_id is not None:
+            self.root.after_cancel(self._preview_after_id)
+        self._preview_after_id = self.root.after(180, self._update_preview)
+
+    def _update_preview(self):
+        self._preview_after_id = None
+        expression = self.expression.get().strip()
+        if not expression:
+            self.preview.set("Ready")
+            return
+        try:
+            result = SafeCalculator.calculate(expression)
+            self.preview.set("= " + self.format_result(result))
+        except Exception:
+            # Incomplete expressions are normal while the user is typing.
+            self.preview.set("")
+
+    def calculate(self):
+        expression = self.expression.get().strip()
+        if not expression:
+            return "break"
+
+        try:
+            result = SafeCalculator.calculate(expression)
+            formatted = self.format_result(result)
+            self.expression.set(formatted)
+            self.preview.set("= " + formatted)
+            self.entry.icursor(tk.END)
+            self.entry.focus_set()
+        except ZeroDivisionError:
+            self.preview.set("Cannot divide by zero")
+        except ValueError as error:
+            self.preview.set(str(error))
+        except Exception:
+            self.preview.set("Invalid calculation")
+
+        return "break"
+
+    # ----------------------------- Shortcuts ----------------------------- #
+
+    def _bind_shortcuts(self):
+        self.root.bind("<Return>", self.calculate)
+        self.root.bind("<KP_Enter>", self.calculate)
+        self.root.bind("<Escape>", lambda event: self.clear_all())
+        self.root.bind("<Delete>", lambda event: self.clear_entry())
+        self.root.bind("<Control-l>", lambda event: self.clear_all())
+        self.root.bind("<Control-L>", lambda event: self.clear_all())
+        self.root.bind("<KeyPress-equal>", self.calculate)
+        self.root.bind("<KeyPress-x>", self._multiply_shortcut)
+        self.root.bind("<KeyPress-X>", self._multiply_shortcut)
+
+    def _multiply_shortcut(self, event):
+        self.insert_text("*")
+        return "break"
 
 
-def button_function_Rbracket():
-    re=result2.get()
-    if re.count('(')>re.count(')'):
-        entry2.insert(tk.END,')')
-button_rbracket=tk.Button(frame12,text=')',command=button_function_Rbracket,font=('Arial',18),width=4)
-button_rbracket.place(x=65*4,y=300-46-46-46-46-70)
+def main():
+    root = tk.Tk()
+    CalculatorApp(root)
+    root.mainloop()
 
 
-def button_function_greaterthan():
-    re=result2.get()
-    if re=='' or re[-1]=='(' or re[-1]=='.' :
-        pass
-    elif re[-1] in '+-*/<>':
-        t=re[0:-1]
-        entry2.delete(0,tk.END)
-        entry2.insert(tk.END,str(t))
-    if re!='' and re[-1]!='(' and re[-1]!='.':
-        entry2.insert(tk.END,'>')
-button_greaterthan=tk.Button(frame12,text='>',command=button_function_greaterthan,font=('Arial',18),width=4)
-button_greaterthan.place(x=65*4,y=300-46-46-46-70)
-
-
-def button_function_smallerthan():
-    re=result2.get()
-    if re=='' or re[-1]=='(' or re[-1]=='.':
-        pass
-    elif re[-1] in '+-*/><':
-        t=re[0:-1]
-        entry2.delete(0,tk.END)
-        entry2.insert(tk.END,str(t))
-    if re!='' and re[-1]!='(' and re[-1]!='.':
-        entry2.insert(tk.END,'<')
-button_smallerthan=tk.Button(frame12,text='<',command=button_function_smallerthan,font=('Arial',18),width=4)
-button_smallerthan.place(x=65*4,y=300-46-46-70)
-
-
-def button_function_root():
-    re=result2.get()
-    if re=='' or re[-1]!='.':
-        entry2.insert(tk.END,'√(')
-    elif re[-1]=='.':
-        pass
-    elif re[-1].isdigit():
-        entry2.insert(tk.END,'*√(')
-    else :
-        entry2.insert(tk.END,'√(')
-button_root=tk.Button(frame12,text='√',command=button_function_root,font=('Arial',18),width=4)
-button_root.place(x=65+65+65+65,y=300-46-70)
-
-
-tk.mainloop()
+if __name__ == "__main__":
+    main()
